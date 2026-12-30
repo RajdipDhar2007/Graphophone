@@ -1,0 +1,51 @@
+import { useEffect, useRef, useState } from 'react'
+import { link, play, render, snapshot, stage, stop, sync, tracksNow } from '../engine'
+import { player } from '../audio/player'
+import { midi, wav } from '../audio/score'
+import { ROOMS, Room } from '../scene/stage'
+import { get, level, Page, set, toast, useApp, useProg } from '../state'
+import { BADGES } from './fx'
+import { Btn, Icon, Pick, Slide } from './bits'
+import { fx } from './fx'
+import { go } from './nav'
+const PAGES: [Page, string][] = [['studio', 'Studio'], ['play', 'Play'], ['learn', 'Learn'], ['library', 'Library'], ['labs', 'Labs']]
+const save = (b: Blob, name: string) => { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 20000) }
+const name = () => (get().title || get().lines[0]?.src || 'graph').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'graph'
+export function Top() {
+  const page = useApp((s) => s.page), bare = useApp((s) => s.ui), xp = useProg((s) => s.xp), days = useProg((s) => s.days), l = level(xp), [open, setOpen] = useState<'' | 'share' | 'me' | 'set'>('')
+  useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(''), p = (e: Event) => { if (!(e.target as HTMLElement).closest('.drop, .acts')) setOpen('') }; addEventListener('keydown', k); addEventListener('pointerdown', p); return () => { removeEventListener('keydown', k); removeEventListener('pointerdown', p) } }, [open]); void bare
+  const t = (k: typeof open) => { fx.tap(); setOpen(open === k ? '' : k) }
+  return <div className="top" data-in="t"><a className="mark" href="#" aria-label="Graphophone, go to the Studio" onClick={(e) => { e.preventDefault(); go('studio') }}><svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#0d1d20" stroke="#d9a349" strokeWidth="3" /><path d="M10 32c6-22 12-22 18 0s12 22 18 0 6-8 8-8" fill="none" stroke="#eeb04c" strokeWidth="4.500" strokeLinecap="round" /><circle cx="37" cy="48" r="5" fill="#e0344f" /></svg><b>Graphophone</b></a>
+    <nav className="keys" aria-label="Main">{PAGES.map(([k, n], i) => <button key={k} className={page === k ? 'on' : ''} aria-current={page === k ? 'page' : undefined} onClick={() => { player.sfx([{ at: 0, inst: 'piano', m: 60 + [0, 4, 7, 11, 14][i], v: 0.5 }]); go(k) }}>{n}</button>)}</nav>
+    <div className="acts">{days > 1 && <span className="days" title={`${days} days in a row`}><Icon n="flame" s={19} fill />{days}</span>}<button className="ring" aria-label={`Level ${l.l}, ${l.rank}. Open your progress`} aria-expanded={open === 'me'} onClick={() => t('me')}><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.500" /><circle className="go" cx="18" cy="18" r="15.500" pathLength={100} strokeDasharray={`${(l.at / l.of) * 100} 100`} /></svg><b>{l.l}</b></button><Btn kind="ic" label="Share and save" on={open === 'share'} onClick={() => setOpen(open === 'share' ? '' : 'share')}><Icon n="share" /></Btn><Btn kind="ic" label="Room and settings" on={open === 'set'} onClick={() => setOpen(open === 'set' ? '' : 'set')}><Icon n="gear" /></Btn></div>
+    {open && <div className="drop panel" role="dialog" aria-label={{ me: 'Your progress', share: 'Share and save', set: 'Room and settings' }[open]}>{open === 'share' ? <Share close={() => setOpen('')} /> : open === 'me' ? <Me /> : <Settings />}</div>}
+  </div>
+}
+function Me() { const p = useProg(), l = level(p.xp); return <><h2>Level {l.l}, {l.rank}</h2><div className="meter"><i style={{ width: (l.at / l.of) * 100 + '%' }} /></div><p>{l.of - l.at} points to the next level.{p.days > 1 ? ` ${p.days} days in a row.` : ''}</p><h3>Badges, {p.badges.length} of {BADGES.length}</h3><ul className="badges">{BADGES.map((b) => <li key={b.id} className={p.badges.includes(b.id) ? 'on' : ''}><Icon n="star" s={20} fill={p.badges.includes(b.id)} /><span><b>{b.t}</b><small>{b.d}</small></span></li>)}</ul></> }
+function Share({ close }: { close: () => void }) {
+  const [busy, setBusy] = useState(''), rec = useApp((s) => s.seen.includes('rec')), work = (k: string, f: () => void | Promise<void>) => { setBusy(k); setTimeout(async () => { try { await f() } catch (e) { console.warn(e); toast('That did not work in this browser') } setBusy('') }, 60) }; void rec
+  const u = link(), long = u.length > 6000
+  return <><h2>Share and save</h2><Btn kind="gold full" disabled={long} onClick={() => work('link', async () => { await navigator.clipboard.writeText(link()); toast('Link copied. It opens this exact sound.') })}><Icon n="share" s={18} />Copy a link to this sound</Btn>
+    <Btn kind="full" onClick={() => { const t = get().title || get().lines.map((l) => (l.points ? 'My drawing' : l.src)).join(', ').slice(0, 60) || 'Untitled'; set({ songs: [{ t, at: Date.now(), d: snapshot() }, ...get().songs].slice(0, 60) }); toast('Saved. Find it in the Library, under Yours.') }}><Icon n="save" s={18} />Save to your library</Btn><h3>Download</h3>
+    <div className="grid2">{([['WAV audio', 'Full quality', () => { const r = render(2); save(new Blob([wav(r.L, r.R, r.sr)], { type: 'audio/wav' }), name() + '.wav') }], ['MIDI notes', 'For music software', () => { sync(); const T = tracksNow.filter((t) => t.mode === 'melody' && !t.mute).map((t) => ({ notes: t.notes?.length ? t.notes : glide(t.pitch, t.amp), inst: t.inst })).filter((t) => t.notes.length); if (!T.length) { toast('MIDI needs Melody mode'); return } save(new Blob([midi(T, get().sound.dur)], { type: 'audio/midi' }), name() + '.mid') }], ['Picture', 'PNG of the stage', async () => { const b = await stage!.shot(); if (b) save(b, name() + '.png') }], ['Video', 'One pass, with sound', () => film(close)]] as [string, string, () => void | Promise<void>][]).map(([t, s, f]) => <Pick key={t} sub={busy === t ? 'Working…' : s} onClick={() => work(t, f)}>{t}</Pick>)}</div></>
+}
+/** a gliding line as whole notes, for MIDI */
+function glide(p?: Float32Array, a?: Float32Array) { const o: { t: number; d: number; m: number; v: number; p: number }[] = []; if (!p) return o; const n = p.length; let m = NaN, s = 0; for (let i = 0; i <= n; i++) { const q = i < n && isFinite(p[i]) && (!a || a[i] > 0.02) ? Math.round(p[i]) : NaN; if (q !== m && !(q !== q && m !== m)) { if (m === m) o.push({ t: s / n, d: (i - s) / n, m, v: 0.75, p: 0 }); m = q; s = i } } return o }
+async function film(close: () => void) {
+  const c = document.querySelector('canvas.stage') as HTMLCanvasElement; if (!c.captureStream || !('MediaRecorder' in window)) { toast('This browser cannot record video'); return }
+  await player.start(); const d = player.ctx!.createMediaStreamDestination(); player.out!.connect(d); const st = new MediaStream([...c.captureStream(60).getVideoTracks(), ...d.stream.getAudioTracks()]), type = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)), r = new MediaRecorder(st, { mimeType: type, videoBitsPerSecond: 14e6 }), parts: Blob[] = []
+  r.ondataavailable = (e) => e.data.size && parts.push(e.data); close(); toast('Recording one pass…'); stop(); r.start(); play(0)
+  await new Promise((q) => setTimeout(q, get().sound.dur * 1000 + 150)); stop(); await new Promise((q) => setTimeout(q, 1100)); const end = new Promise((q) => (r.onstop = q)); r.stop(); await end; player.out!.disconnect(d); st.getTracks().forEach((t) => t.stop()); save(new Blob(parts, { type: r.mimeType }), name() + (r.mimeType.includes('mp4') ? '.mp4' : '.webm')); toast('Video saved')
+}
+function Settings() {
+  const s = useApp(), [sure, setSure] = useState(false)
+  return <><h2>Room</h2><div className="grid2">{(Object.keys(ROOMS) as Room[]).map((r) => <button key={r} className={'room ' + (s.room === r ? 'on' : '')} aria-pressed={s.room === r} style={{ backgroundImage: `url(${import.meta.env.BASE_URL}hdr/${ROOMS[r].hdr}.webp)` }} onClick={() => { fx.tap(); set({ room: r }) }}><b>{ROOMS[r].name}</b></button>)}</div>
+    <Slide label="Volume" v={s.volume} lo={0} hi={1} onChange={(v) => set({ volume: v })} show={Math.round(s.volume * 100) + '%'} /><Slide label="Echo" v={s.reverb} lo={0} hi={0.7} onChange={(v) => set({ reverb: v })} show={Math.round((s.reverb / 0.7) * 100) + '%'} />
+    <h3>Picture</h3><div className="btns">{(['auto', 'high', 'low'] as const).map((q) => <Btn key={q} on={s.quality === q} onClick={() => set({ quality: q })}>{{ auto: 'Automatic', high: 'Best', low: 'Fast' }[q]}</Btn>)}</div><div className="btns"><Btn on={s.calm} onClick={() => set({ calm: !s.calm })}>Less movement</Btn><Btn on={s.clicks} onClick={() => set({ clicks: !s.clicks })}>Button sounds</Btn></div>
+    <h3>Keyboard</h3><dl className="kb"><dt><kbd>Space</kbd></dt><dd>play or stop</dd><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>move the needle</dd><dt><kbd>A</kbd> to <kbd>K</kbd></dt><dd>piano keys, <kbd>W</kbd> to <kbd>U</kbd> for the black ones</dd><dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>undo</dd></dl><h3>On the instrument</h3><p className="sm">Drag along the wire to play it. Drag the background to look around. Scroll or pinch to zoom, and drag with Shift to slide the graph. Double-click to go back.</p>
+    <Btn onClick={() => { if (!sure) { setSure(true); return } useProg.setState({ xp: 0, day: '', days: 0, best: 0, heard: [], lessons: [], stars: {}, badges: [], record: {}, daily: '', dailyDone: [], kinds: [], insts: [] }); setSure(false); toast('Progress cleared') }}>{sure ? 'Tap again to clear everything you earned' : 'Clear my progress'}</Btn><p className="sm">Everything runs on your device. Rooms and wood textures by Poly Haven (CC0).</p></>
+}
+export function Welcome() {
+  const st = useApp((s) => s.started), ready = useApp((s) => s.ready), page = useApp((s) => s.page), r = useRef<HTMLDivElement>(null); if (st || !ready || page !== 'studio') return null;
+  return <div className="hello" ref={r}><h1>Every graph has a sound.</h1><p>Yours is ready. Press play, then change the formula.</p><div className="btns"><button className="btn gold lg" onClick={() => play(0)}><Icon n="play" s={24} fill />Play this graph</button><Btn kind="lg" onClick={() => { go('learn'); set({ lesson: 'hear' }) }}>Take the first lesson</Btn></div></div>
+}
