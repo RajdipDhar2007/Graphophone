@@ -22,7 +22,7 @@ export const ROOMS: Record<Room, { name: string; hdr: string; rot: number; env: 
   hall: { name: 'Concert hall', hdr: 'music_hall_01', rot: 5.5, env: 0.62, bg: 0.4, key: '#ffe2b8', kI: 3.2, board: 'rosewood_veneer1', tint: '#8a5c4c', exp: 0.95, desk: '#5a3a2e', ink: '#e6b05c' },
   fire: { name: 'Fireside', hdr: 'fireplace', rot: 5.5, env: 0.95, bg: 0.8, key: '#ffb878', kI: 2.8, board: 'lacquered_cherry_wood', tint: '#a89890', exp: 1.02, desk: '#5a463a', ink: '#e0a24a' },
 }
-type Layer = { id: number; color: number; b?: Built; wire: THREE.Mesh; mat: ReturnType<typeof wireMaterial>; sheet?: THREE.Mesh; smat?: ReturnType<typeof sheetMaterial>; bead: THREE.Mesh; dots?: THREE.InstancedMesh; dotU: number[]; dotP: THREE.Vector3[]; dotHit: number[]; show: number; samples: Float32Array; hidden: boolean; anim?: ((u: number, k: number) => number) | null; base?: Float32Array }
+type Layer = { id: number; color: number; mute?: boolean; b?: Built; wire: THREE.Mesh; mat: ReturnType<typeof wireMaterial>; sheet?: THREE.Mesh; smat?: ReturnType<typeof sheetMaterial>; bead: THREE.Mesh; dots?: THREE.InstancedMesh; dotU: number[]; dotP: THREE.Vector3[]; dotHit: number[]; show: number; samples: Float32Array; hidden: boolean; anim?: ((u: number, k: number) => number) | null; base?: Float32Array }
 export type Frame = { pos: number; on: boolean; level: number; wave: Float32Array; waveR: Float32Array; freq: Uint8Array; hits: number[]; pitch: number; arm: boolean }
 export type Orb = { x: number; y: number; got: boolean; bad?: boolean }
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -181,17 +181,17 @@ export class Stage {
   }
 
   /* ------------------------------------------------------------ graphs */
-  setLayers(list: { id: number; color: number; b: Built; notes?: number[]; hidden?: boolean }[], grow: number[] = []) {
+  setLayers(list: { id: number; color: number; b: Built; notes?: number[]; hidden?: boolean; mute?: boolean }[], grow: number[] = []) {
     const keep = new Set(list.map((l) => l.id)); this.layers = this.layers.filter((l) => { if (keep.has(l.id)) return true; this.main.remove(l.wire, l.bead); l.wire.geometry.dispose(); if (l.sheet) { this.main.remove(l.sheet); l.sheet.geometry.dispose() } if (l.dots) this.main.remove(l.dots); return false })
     for (const d of list) {
       let l = this.layers.find((q) => q.id === d.id)
       if (!l || l.color !== d.color) { if (l) { this.main.remove(l.wire, l.bead); if (l.sheet) this.main.remove(l.sheet); if (l.dots) this.main.remove(l.dots); this.layers = this.layers.filter((q) => q !== l) } const mat = wireMaterial(d.color), wire = new THREE.Mesh(new THREE.BufferGeometry(), mat); wire.castShadow = wire.receiveShadow = true; wire.frustumCulled = false; const bead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 32, 20), new THREE.MeshPhysicalMaterial({ color: WIRES[d.color % 6].c, emissive: WIRES[d.color % 6].glow, emissiveIntensity: 1.6, roughness: 0.1, clearcoat: 1 })); bead.visible = false; this.main.add(wire, bead); l = { id: d.id, color: d.color, wire, mat, bead, dotU: [], dotP: [], dotHit: [], show: 0, samples: new Float32Array(0), hidden: false }; this.layers.push(l) }
-      l.b = d.b; l.hidden = !!d.hidden; l.anim = null; if (grow.includes(d.id)) l.show = 0
+      l.b = d.b; l.hidden = !!d.hidden; l.mute = !!d.mute; l.mat.color.set(WIRES[d.color % 6].c).multiplyScalar(l.mute ? 0.22 : 1); l.mat.envMapIntensity = l.mute ? 0.5 : 1.5; l.anim = null; if (grow.includes(d.id)) l.show = 0
       const surf = !!d.b.mesh, st = trace(d.b, this.map, this.inside, surf ? 900 : 1300); tube(st, surf ? 0.03 : 0.075, l.wire.geometry); l.base = undefined; l.wire.visible = !l.hidden
       // coarse copy for hit tests
       const N = 700, s = new Float32Array(N * 4); for (let i = 0; i < N; i++) { const u = (i + 0.5) / N, p = this.map(d.b.at(u)), ok = this.inside(p); s.set(ok ? [p[0], p[1], p[2], u] : [NaN, NaN, NaN, u], i * 4) } l.samples = s
       if (l.sheet) { this.main.remove(l.sheet); l.sheet.geometry.dispose(); l.sheet = undefined }
-      if (surf) { const m = d.b.mesh!(), g = this.sheetGeo(m); l.smat ??= sheetMaterial(d.color); l.sheet = new THREE.Mesh(g, l.smat); l.sheet.castShadow = l.sheet.receiveShadow = true; l.sheet.frustumCulled = false; l.sheet.visible = !l.hidden; l.smat.u.uRange.value.set(BY + (g.userData.lo ?? 0), BY + (g.userData.hi ?? 9)); this.main.add(l.sheet) }
+      if (surf) { const m = d.b.mesh!(), g = this.sheetGeo(m); l.smat ??= sheetMaterial(d.color); l.smat.color.setScalar(l.mute ? 0.25 : 1); l.sheet = new THREE.Mesh(g, l.smat); l.sheet.castShadow = l.sheet.receiveShadow = true; l.sheet.frustumCulled = false; l.sheet.visible = !l.hidden; l.smat.u.uRange.value.set(BY + (g.userData.lo ?? 0), BY + (g.userData.hi ?? 9)); this.main.add(l.sheet) }
       if (l.dots) { this.main.remove(l.dots); l.dots.dispose(); l.dots = undefined } l.dotU = []; l.dotP = []; l.dotHit = []
       const us = d.b.steps ? Array.from({ length: d.b.steps }, (_, i) => (i + 0.5) / d.b.steps!) : d.notes
       if (us?.length) {
@@ -247,13 +247,13 @@ export class Stage {
     this.headOn += ((s.on ? 1 : 0) - this.headOn) * e(s.on ? 14 : 5)
     for (const l of this.layers) {
       l.show = Math.min(1.001, l.show + dt * 1.15); const q = l.show * l.show * (3 - 2 * Math.min(1, l.show)); l.mat.u.uShow.value = l.show >= 1 ? 2 : q; { const g = l.wire.geometry; if (g.index) { if (l.show >= 1) g.setDrawRange(0, Infinity); else { const a = g.attributes.aU.array; let lo = 0, hi = a.length; while (lo < hi) { const m = (lo + hi) >> 1; if (a[m] < q) lo = m + 1; else hi = m } g.setDrawRange(0, Math.max(0, Math.floor((lo / a.length) * g.index.count / 3) * 3)) } } } if (l.smat) l.smat.u.uShow.value = l.show >= 1 ? 2 : q
-      l.mat.u.uTime.value = t; l.mat.u.uHead.value = s.pos; l.mat.u.uHot.value = this.headOn; l.mat.u.uAmp.value = this.reduced ? 0 : this.headOn * (0.25 + Math.min(1, s.level * 2.4))
+      l.mat.u.uTime.value = t; l.mat.u.uHead.value = s.pos; l.mat.u.uHot.value = l.mute ? 0 : this.headOn; l.mat.u.uAmp.value = this.reduced || l.mute ? 0 : this.headOn * (0.25 + Math.min(1, s.level * 2.4))
       if (l.anim) this.swingNow(l)
       const p = l.b && !l.hidden ? this.map(l.anim ? (([x, y, z]) => (d3 ? [x, y, l.anim!(s.pos, t)] : [x, l.anim!(s.pos, t), z]) as [number, number, number])(l.b.at(Math.min(s.pos, 1 - 1e-9))) : l.b.at(Math.min(s.pos, 1 - 1e-9))) : ([NaN, NaN, NaN] as [number, number, number]), ok = isFinite(p[0]) && this.inside(p)
-      l.bead.visible = ok && this.headOn > 0.02 && (l !== lead || !s.arm); if (ok) l.bead.position.set(...p); l.bead.scale.setScalar(this.headOn)
-      if (l === lead) { if (ok) this.head.lerp(v3(...p), this.head.y < -50 ? 1 : 1 - Math.exp(-dt * 60)); (l as any).ok = ok; if (l.smat) { l.smat.u.uHeadP.value.copy(this.head); l.smat.u.uTime.value = t; l.smat.u.uAmp.value = this.reduced ? 0 : this.headOn * (0.2 + s.level * 1.6) } } else if (l.smat) { l.smat.u.uAmp.value = 0 }
-      if (l.dots) { const M = new THREE.Matrix4(), C = new THREE.Color(), W = new THREE.Color(WIRES[l.color % 6].c); l.dotP.forEach((q, i) => { l.dotHit[i] += dt; const h = l.dotHit[i], k = h < 1.2 ? 1 + 0.75 * Math.exp(-h * 6) * Math.cos(h * 26) : 1, vis = l.show >= 1 || l.dotU[i] < l.mat.u.uShow.value ? 1 : 0; M.makeScale(k * vis, k * vis, k * vis).setPosition(q); l.dots!.setMatrixAt(i, M); C.copy(W).multiplyScalar(1 + 5 * Math.exp(-h * 4)); l.dots!.setColorAt(i, C) }); l.dots.instanceMatrix.needsUpdate = true; if (l.dots.instanceColor) l.dots.instanceColor.needsUpdate = true
-        if (s.on) { const lp = (l as any).lp ?? 0; l.dotU.forEach((u, i) => { if ((u >= lp && u < s.pos) || (s.pos < lp && (u >= lp || u < s.pos))) { l.dotHit[i] = 0; this.ring(l.dotP[i], WIRES[l.color % 6].glow); this.burst(l.dotP[i], WIRES[l.color % 6].glow, 5, 1.8) } }) } (l as any).lp = s.pos }
+      l.bead.visible = ok && !l.mute && this.headOn > 0.02 && (l !== lead || !s.arm); if (ok) l.bead.position.set(...p); l.bead.scale.setScalar(this.headOn)
+      if (l === lead) { if (ok) this.head.lerp(v3(...p), this.head.y < -50 ? 1 : 1 - Math.exp(-dt * 60)); (l as any).ok = ok; if (l.smat) { l.smat.u.uHeadP.value.copy(this.head); l.smat.u.uTime.value = t; l.smat.u.uAmp.value = this.reduced || l.mute ? 0 : this.headOn * (0.2 + s.level * 1.6) } } else if (l.smat) { l.smat.u.uAmp.value = 0 }
+      if (l.dots) { const M = new THREE.Matrix4(), C = new THREE.Color(), W = new THREE.Color(WIRES[l.color % 6].c).multiplyScalar(l.mute ? 0.22 : 1); l.dotP.forEach((q, i) => { l.dotHit[i] += dt; const h = l.dotHit[i], k = h < 1.2 ? 1 + 0.75 * Math.exp(-h * 6) * Math.cos(h * 26) : 1, vis = l.show >= 1 || l.dotU[i] < l.mat.u.uShow.value ? 1 : 0; M.makeScale(k * vis, k * vis, k * vis).setPosition(q); l.dots!.setMatrixAt(i, M); C.copy(W).multiplyScalar(1 + 5 * Math.exp(-h * 4)); l.dots!.setColorAt(i, C) }); l.dots.instanceMatrix.needsUpdate = true; if (l.dots.instanceColor) l.dots.instanceColor.needsUpdate = true
+        if (s.on && !l.mute) { const lp = (l as any).lp ?? 0; l.dotU.forEach((u, i) => { if ((u >= lp && u < s.pos) || (s.pos < lp && (u >= lp || u < s.pos))) { l.dotHit[i] = 0; this.ring(l.dotP[i], WIRES[l.color % 6].glow); this.burst(l.dotP[i], WIRES[l.color % 6].glow, 5, 1.8) } }) } (l as any).lp = s.pos }
     }
     // needle
     const ok = lead && (lead as any).ok, H = this.head; this.arm.position.set(0, BY + BH + 0.62, FZ + 0.42); this.arm.position.y += this.depth * 1.2; const show2 = s.arm && this.head.y > -50

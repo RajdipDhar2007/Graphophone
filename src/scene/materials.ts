@@ -74,7 +74,7 @@ export function sheetMaterial(i: number): THREE.MeshPhysicalMaterial & { u: Shee
       vP=transformed; vH=transformed.y; { float d=distance(transformed,uHeadP); transformed+=objectNormal*sin(d*5.0-uTime*16.0)*exp(-d*0.7)*uAmp*0.12; }`)
     s.fragmentShader = `varying vec3 vP; varying vec2 vS; varying float vH; uniform vec3 uHeadP,uC[4]; uniform float uTime,uAmp,uShow,uLines; uniform vec2 uRange;\n` + s.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if(vS.x>uShow) discard;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-      { float h=clamp((vH-uRange.x)/(uRange.y-uRange.x),0.0,1.0)*3.0; vec3 c=h<1.0?mix(uC[0],uC[1],h):h<2.0?mix(uC[1],uC[2],h-1.0):mix(uC[2],uC[3],h-2.0); vec2 q=vS*uLines; vec2 px=fwidth(q); vec2 f=abs(fract(q-0.5)-0.5); float l=max(1.0-smoothstep(0.02,0.02+px.x*1.3,f.x),1.0-smoothstep(0.02,0.02+px.y*1.3,f.y))*(1.0-smoothstep(0.15,0.5,max(px.x,px.y))); diffuseColor.rgb=mix(c,c*0.42,l*0.75); }`)
+      { float h=clamp((vH-uRange.x)/(uRange.y-uRange.x),0.0,1.0)*3.0; vec3 c=h<1.0?mix(uC[0],uC[1],h):h<2.0?mix(uC[1],uC[2],h-1.0):mix(uC[2],uC[3],h-2.0); vec2 q=vS*uLines; vec2 px=fwidth(q); vec2 f=abs(fract(q-0.5)-0.5); float l=max(1.0-smoothstep(0.02,0.02+px.x*1.3,f.x),1.0-smoothstep(0.02,0.02+px.y*1.3,f.y))*(1.0-smoothstep(0.15,0.5,max(px.x,px.y))); diffuseColor.rgb*=mix(c,c*0.42,l*0.75); }`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       { float d=distance(vP,uHeadP); totalEmissiveRadiance+=(diffuseColor.rgb*0.05)+vec3(1.0,0.72,0.35)*(exp(-d*d*7.0)*0.9+pow(max(0.0,sin(d*5.0-uTime*16.0)),6.0)*exp(-d*0.8)*0.35)*uAmp; }`)
   }

@@ -10,7 +10,7 @@ export type Param = { v: number; lo: number; hi: number; run?: boolean }
 export type Page = 'studio' | 'play' | 'learn' | 'library' | 'labs'
 export type Sound = { mode: Mode; scale: string; key: number; low: number; high: number; steps: number; dur: number; loop: boolean; beat: Beat; pad: boolean; root: number; rate: number; marks: boolean }
 export type Song = { t: string; at: number; d: Shared }
-export type Shared = { l: { s: string; i: Inst; c: number; g?: number; p?: [number, number][] }[]; w?: Partial<View>; s: Partial<Sound>; p?: Record<string, [number, number, number]>; r?: Room }
+export type Shared = { l: { s: string; i: Inst; c: number; g?: number; m?: 1; p?: [number, number][] }[]; w?: Partial<View>; s: Partial<Sound>; p?: Record<string, [number, number, number]>; r?: Room }
 export type State = {
   lines: Line[]; sel: number; P: Record<string, Param>; view: View; sound: Sound; page: Page; room: Room; quality: 'auto' | 'high' | 'low'; volume: number; reverb: number; ui: boolean; playing: boolean
   info: boolean; keypad: boolean; draw: boolean; title: string; say: string; songs: Song[]; calm: boolean; clicks: boolean; seen: string[]; toast: { t: string; k: number; kind?: string } | null; ready: boolean; started: boolean; game: string | null; lesson: string | null; lab: string | null; bare: boolean

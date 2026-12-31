@@ -41,9 +41,16 @@ export function Field({ id, placeholder = 'Type a formula: sin(x), x^2, r = 3cos
   </div>
 }
 function Lines() {
-  useSync(); const lines = useApp((s) => s.lines), sel = useApp((s) => s.sel)
-  return <div className="lines" role="group" aria-label="Graphs on the board">{lines.map((l, i) => <button key={l.id} className={`dot ${l.id === sel ? 'on' : ''} ${l.mute ? 'off' : ''}`} style={{ '--c': WIRES[l.color].css } as React.CSSProperties} aria-pressed={l.id === sel} aria-label={`Graph ${i + 1}: ${l.src || 'empty'}`} title={l.points ? 'Your drawing' : l.src || 'Empty'} onClick={() => { fx.tap(); set({ sel: l.id }) }}><i />{lines.length > 1 && <span>{l.points ? 'drawing' : l.src || 'empty'}</span>}</button>)}
-    <button className="dot add" aria-label="Add another graph" title="Add another graph" onClick={() => { fx.tap(); if (addLine('') !== undefined) requestAnimationFrame(() => caret.el?.focus()) }}><Icon n="plus" s={18} />{lines.length === 1 && <span>Add a graph</span>}</button></div>
+  useSync(); const lines = useApp((s) => s.lines), sel = useApp((s) => s.sel), row = useRef<HTMLDivElement>(null)
+  useEffect(() => { const r = row.current, d = r?.querySelector<HTMLElement>('.dot.on'); if (r && d && r.scrollWidth > r.clientWidth) r.scrollTo({ left: d.offsetLeft - r.offsetLeft - (r.clientWidth - d.offsetWidth) / 2, behavior: 'instant' }) }, [sel, lines.length, lines.find((l) => l.id === sel)?.src])
+  return <div ref={row} className="lines" role="group" aria-label="Graphs on the board">{lines.map((l, i) => {
+    const name = l.points ? 'your drawing' : l.src || 'empty', one = lines.length === 1, slider = items.find((q) => q.line.id === l.id)?.g.kind === 'slider'
+    return <div key={l.id} className={`dot ${l.id === sel ? 'on' : ''} ${l.mute ? 'off' : ''}`} style={{ '--c': WIRES[l.color].css } as React.CSSProperties}>
+      <button className="gname" aria-pressed={l.id === sel} aria-label={`Graph ${i + 1}: ${name}`} title={name} onClick={() => { fx.tap(); set({ sel: l.id }) }}><i />{!one && <span>{l.points ? 'drawing' : name}</span>}</button>
+      {!slider && <button className="gbtn" aria-pressed={l.mute} aria-label={`${l.mute ? 'Unmute' : 'Mute'} graph ${i + 1}: ${name}`} title={l.mute ? 'Unmute this graph' : 'Mute this graph'} onClick={() => { fx.tap(); patch(l.id, { mute: !l.mute }) }}><Icon n={l.mute ? 'mute' : 'vol'} s={18} /></button>}
+      {(!one || l.src || l.points) && <button className="gbtn del" aria-label={`Delete graph ${i + 1}: ${name}`} title="Delete this graph" onClick={() => { fx.tap(); removeLine(l.id); toast('Graph deleted. Undo brings it back.') }}><Icon n="x" s={17} /></button>}
+    </div> })}
+    <button className="dot add" aria-label="Add another graph" title="Add another graph" disabled={lines.length >= 6} onClick={() => { fx.tap(); if (addLine('') !== undefined) requestAnimationFrame(() => caret.el?.focus()) }}><Icon n="plus" s={18} />{lines.length === 1 && <span>Add a graph</span>}</button></div>
 }
 export function Sliders({ only }: { only?: string[] }) {
   const P = useApp((s) => s.P), k = Object.keys(P).filter((n) => !only || only.includes(n)); if (!k.length) return null
@@ -63,7 +70,7 @@ function InstMenu() {
     {mode === 'melody' && <><h4>Held notes, for smooth lines</h4><div className="grid3">{SUSTAINED.map((i) => <Pick key={i} on={l.inst === i} onClick={() => choose(i)}>{INST[i]}</Pick>)}</div><h4>Struck and plucked</h4><div className="grid3">{(Object.keys(INST) as Inst[]).filter((i) => !isSustained(i)).map((i) => <Pick key={i} on={l.inst === i} onClick={() => choose(i)}>{INST[i]}</Pick>)}</div></>}
     <h4>Wire</h4><div className="sws">{WIRES.map((w, i) => <button key={w.name} aria-label={w.name} title={w.name} aria-pressed={l.color === i} className={l.color === i ? 'on' : ''} style={{ background: w.css }} onClick={() => patch(l.id, { color: i })} />)}</div>
     <Slide label="Volume" v={l.gain} lo={0} hi={1} onChange={(v) => patch(l.id, { gain: v })} show={Math.round(l.gain * 100) + '%'} />
-    <div className="btns"><Btn on={l.mute} onClick={() => patch(l.id, { mute: !l.mute })}><Icon n="mute" s={18} />{l.mute ? 'Muted' : 'Mute'}</Btn><Btn onClick={() => removeLine(l.id)}><Icon n="x" s={18} />Remove graph</Btn></div></>}</Pop>
+    <div className="btns"><Btn on={l.mute} onClick={() => patch(l.id, { mute: !l.mute })}><Icon n="mute" s={18} />{l.mute ? 'Muted' : 'Mute'}</Btn><Btn onClick={() => removeLine(l.id)}><Icon n="x" s={18} />Delete graph</Btn></div></>}</Pop>
 }
 export function SoundChips() {
   const S = useApp((s) => s.sound), m = S.mode
@@ -84,7 +91,7 @@ export function Dock() {
     <Sliders />
     {keypad && <div className="panel pad"><Keypad /></div>}
     <div className="panel main">
-      <div className="chips"><SoundChips /><span className="gap" /><Lines /></div>
+      <div className="deck"><div className="chips"><SoundChips /></div><Lines /></div>
       <div className="bar"><PlayButton /><div className="mid"><Field key={sel} id={sel} /><Seek /></div>
         <div className="tools"><Btn kind="ic" label="Symbols and functions" on={keypad} onClick={() => set({ keypad: !keypad })}><Icon n="keys" /></Btn><Btn kind="ic" label={draw ? 'Cancel drawing' : 'Draw a curve by hand'} on={draw} onClick={() => { stop(); if (stage?.dim === 3) { edit(sel, '') } set({ draw: !draw }) }}><Icon n="pen" /></Btn><Btn kind="ic" label="Surprise me" onClick={surprise}><Icon n="dice" /></Btn><Btn kind="ic" label="Undo" disabled={!canUndo()} onClick={undo}><Icon n="undo" /></Btn><Btn kind="ic" label="Fit the graph to the board" onClick={frameUp}><Icon n="home" /></Btn></div></div>
     </div>
