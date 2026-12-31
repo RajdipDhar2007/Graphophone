@@ -32,11 +32,11 @@ export function insert(t: string) {
   const el = caret.el, id = get().sel, src = get().lines.find((l) => l.id === id)?.src ?? '', a = el && document.activeElement === el ? el.selectionStart ?? src.length : (el?.selectionStart ?? src.length), b = el?.selectionEnd ?? a
   edit(id, src.slice(0, a) + t + src.slice(b)); requestAnimationFrame(() => { if (!el) return; if (matchMedia('(hover: hover)').matches) el.focus(); el.setSelectionRange(a + t.length, a + t.length) })
 }
-export function Field({ id, placeholder = 'Type a formula: sin(x), x^2, r = 3cos(2theta)…', onEnter }: { id: number; placeholder?: string; onEnter?: () => void }) {
+export function Field({ id, placeholder = 'Type a formula: sin(x), x^2, r = 3cos(2theta)…', onEnter, frame = true }: { id: number; frame?: boolean; placeholder?: string; onEnter?: () => void }) {
   useSync(); const l = useApp((s) => s.lines.find((q) => q.id === id)), r = useRef<HTMLInputElement>(null), it = items.find((i) => i.line.id === id); useEffect(() => { caret.el = r.current }, [id]); if (!l) return null
   const err = l.src.trim() && it?.line.src === l.src && (it.err ?? it.g.error)
   return <div className={'field ' + (err ? 'err' : '')} style={{ '--c': WIRES[l.color].css } as React.CSSProperties}>
-    {l.points ? <button className="drawn" onClick={() => set({ draw: true })}>Your drawing. Tap to draw it again.</button> : <input ref={r} value={l.src} placeholder={placeholder} aria-label="Formula" aria-invalid={!!err} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" onFocus={() => (caret.el = r.current)} onChange={(e) => edit(id, e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { (e.target as HTMLElement).blur(); onEnter ? onEnter() : play(0) } if (e.key === 'Escape') (e.target as HTMLElement).blur() }} />}
+    {l.points ? <button className="drawn" onClick={() => set({ draw: true })}>Your drawing. Tap to draw it again.</button> : <input ref={r} value={l.src} placeholder={placeholder} aria-label="Formula" aria-invalid={!!err} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" onFocus={() => (caret.el = r.current)} onChange={(e) => edit(id, e.target.value, frame)} onKeyDown={(e) => { if (e.key === 'Enter') { (e.target as HTMLElement).blur(); onEnter ? onEnter() : play(0) } if (e.key === 'Escape') (e.target as HTMLElement).blur() }} />}
     <div className="shown" aria-live="polite">{err ? <span className="msg">{err}</span> : it?.g.tex && !l.points ? <Tex t={it.g.tex} /> : null}{!err && it?.g.note ? <span className="note">{it.g.note}</span> : null}</div>
   </div>
 }
