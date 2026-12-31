@@ -87,10 +87,10 @@ It knows the school functions and well beyond them: trigonometry and hyperbolics
 - **12 short lessons.** Height, slope, waves, harmonics and more. You do each step yourself and hear the result.
 - **Catch the notes.** 24 levels. Write a formula that catches the gold notes and avoids the red ones.
 - **Name that graph.** Listen, then pick the graph you heard.
-- **Follow the line.** Keep up with a moving pitch.
-- **Tune it.** Match two notes until the wobble between them disappears.
+- **Follow the line.** Steer your own voice up and down to stay on the moving needle.
+- **Tune it.** Set the sliders by ear until both graphs sound the same.
 - **Mix it.** Rebuild a mystery sound from its harmonics.
-- **Today's five.** Five new sounds each day.
+- **Today's five.** Five graphs to name by ear each day, the same five for everyone.
 - **Three labs.** The singing plate, wheels on wheels, and two pendulums that draw as they swing.
 - **A library of 82 pieces** in nine groups, each with a short story. Open one and change it.
 - **Progress.** Levels, 20 badges and a count of days in a row.
