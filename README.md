@@ -4,7 +4,9 @@
 
 ### Type any formula. Hear it play.
 
-**[Open Graphophone in your browser](https://rajdipdhar2007.github.io/Graphophone/)** &nbsp;·&nbsp; free, no account, nothing to install
+<a href="https://rajdipdhar2007.github.io/Graphophone/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/art/button-still.webp"><img src="docs/art/button.webp" width="560" alt="Play Graphophone. Free, opens in your browser"></picture></a>
+
+No account, nothing to install
 
 ![TypeScript](https://img.shields.io/badge/TypeScript_6-7A3B1E?style=for-the-badge&logo=typescript&logoColor=white)
 ![React 19](https://img.shields.io/badge/React_19-14323A?style=for-the-badge&logo=react&logoColor=white)
