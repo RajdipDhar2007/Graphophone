@@ -108,7 +108,7 @@ function classify(src: string, fns: Fns, base: Graph): Graph {
     }
     const F = expand({ k: 'bin', o: '-', a: L, b: R }, fns), fv = vars(F)
     if (fv.has('z')) return isurf(F, base, T, note)
-    if (fv.has('r') || fv.has('theta')) throw new MathError('Write polar curves as r = ...')
+    if (lv === 'r' || fv.has('theta') || (fv.has('r') && !fv.has('x') && !fv.has('y'))) throw new MathError('Write polar curves as r = ...')
     if (!fv.has('x') && !fv.has('y')) throw new MathError('This equation has no x or y in it')
     return implicit(F, base, T, note)
   }

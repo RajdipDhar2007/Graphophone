@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { addLine, edit, frameUp, lead, onSync, items, load, patch, play, reading, removeLine, setParam, stop, toggle, tune, version, noteName, zoom, stage } from '../engine'
+import { addLine, addSlider, edit, isSlider, frameUp, lead, onSync, items, load, patch, play, reading, removeLine, removeSlider, setParam, stop, toggle, tune, version, noteName, zoom, stage } from '../engine'
 import { player } from '../audio/player'
 import { hz, Inst, isSustained, SUSTAINED } from '../audio/dsp'
 import { harmonics, NOTE, SCALES } from '../audio/score'
@@ -34,27 +34,43 @@ export function insert(t: string) {
 }
 export function Field({ id, placeholder = 'Type a formula: sin(x), x^2, r = 3cos(2theta)…', onEnter, frame = true }: { id: number; frame?: boolean; placeholder?: string; onEnter?: () => void }) {
   useSync(); const l = useApp((s) => s.lines.find((q) => q.id === id)), r = useRef<HTMLInputElement>(null), it = items.find((i) => i.line.id === id); useEffect(() => { caret.el = r.current }, [id]); if (!l) return null
+  const arc = !l.points && /(?<![a-z])a(sin|cos|tan)(?=h?\s*\()/i.exec(l.src)
   const err = l.src.trim() && it?.line.src === l.src && (it.err ?? it.g.error)
   return <div className={'field ' + (err ? 'err' : '')} style={{ '--c': WIRES[l.color].css } as React.CSSProperties}>
     {l.points ? <button className="drawn" onClick={() => set({ draw: true })}>Your drawing. Tap to draw it again.</button> : <input ref={r} value={l.src} placeholder={placeholder} aria-label="Formula" aria-invalid={!!err} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" onFocus={() => (caret.el = r.current)} onChange={(e) => edit(id, e.target.value, frame)} onKeyDown={(e) => { if (e.key === 'Enter') { (e.target as HTMLElement).blur(); onEnter ? onEnter() : play(0) } if (e.key === 'Escape') (e.target as HTMLElement).blur() }} />}
-    <div className="shown" aria-live="polite">{err ? <span className="msg">{err}</span> : it?.g.tex && !l.points ? <Tex t={it.g.tex} /> : null}{!err && it?.g.note ? <span className="note">{it.g.note}</span> : null}</div>
+    <div className="shown" aria-live="polite">{err ? <span className="msg">{err}</span> : it?.g.tex && !l.points ? <Tex t={it.g.tex} /> : null}{!err && it?.g.note ? <span className="note">{it.g.note}</span> : null}{frame && !err && arc ? <button className="fix" title={`${arc[0]} means the inverse of ${arc[1]}. Tap to make a a slider instead.`} onClick={() => { fx.tap(); edit(id, l.src.slice(0, arc.index) + 'a*' + l.src.slice(arc.index + 1), frame) }}>Use a × {arc[1]}</button> : null}</div>
   </div>
 }
 function Lines() {
-  useSync(); const lines = useApp((s) => s.lines), sel = useApp((s) => s.sel), row = useRef<HTMLDivElement>(null)
+  useSync(); const all = useApp((s) => s.lines), sel = useApp((s) => s.sel), lines = all.filter((l) => l.id === sel || !isSlider(l)), boards = all.filter((l) => !isSlider(l)).length, row = useRef<HTMLDivElement>(null)
   useEffect(() => { const r = row.current, d = r?.querySelector<HTMLElement>('.dot.on'); if (r && d && r.scrollWidth > r.clientWidth) r.scrollTo({ left: d.offsetLeft - r.offsetLeft - (r.clientWidth - d.offsetWidth) / 2, behavior: 'instant' }) }, [sel, lines.length, lines.find((l) => l.id === sel)?.src])
   return <div ref={row} className="lines" role="group" aria-label="Graphs on the board">{lines.map((l, i) => {
-    const name = l.points ? 'your drawing' : l.src || 'empty', one = lines.length === 1, slider = items.find((q) => q.line.id === l.id)?.g.kind === 'slider'
+    const name = l.points ? 'your drawing' : l.src || 'empty', one = lines.length === 1, slider = isSlider(l)
     return <div key={l.id} className={`dot ${l.id === sel ? 'on' : ''} ${l.mute ? 'off' : ''}`} style={{ '--c': WIRES[l.color].css } as React.CSSProperties}>
       <button className="gname" aria-pressed={l.id === sel} aria-label={`Graph ${i + 1}: ${name}`} title={name} onClick={() => { fx.tap(); set({ sel: l.id }) }}><i />{!one && <span>{l.points ? 'drawing' : name}</span>}</button>
       {!slider && <button className="gbtn" aria-pressed={l.mute} aria-label={`${l.mute ? 'Unmute' : 'Mute'} graph ${i + 1}: ${name}`} title={l.mute ? 'Unmute this graph' : 'Mute this graph'} onClick={() => { fx.tap(); patch(l.id, { mute: !l.mute }) }}><Icon n={l.mute ? 'mute' : 'vol'} s={18} /></button>}
       {(!one || l.src || l.points) && <button className="gbtn del" aria-label={`Delete graph ${i + 1}: ${name}`} title="Delete this graph" onClick={() => { fx.tap(); removeLine(l.id); toast('Graph deleted. Undo brings it back.') }}><Icon n="x" s={17} /></button>}
     </div> })}
-    <button className="dot add" aria-label="Add another graph" title="Add another graph" disabled={lines.length >= 6} onClick={() => { fx.tap(); if (addLine('') !== undefined) requestAnimationFrame(() => caret.el?.focus()) }}><Icon n="plus" s={18} />{lines.length === 1 && <span>Add a graph</span>}</button></div>
+    <button className="dot add" aria-label="Add another graph" title="Add another graph" disabled={boards >= 6} onClick={() => { fx.tap(); if (addLine('') !== undefined) requestAnimationFrame(() => caret.el?.focus()) }}><Icon n="plus" s={18} />{lines.length === 1 && <span>Add a graph</span>}</button>
+    <button className="dot sld" aria-label="Add a slider" title="Add a constant with a slider" onClick={() => { fx.tap(); const n = addSlider(); if (n) setTimeout(() => document.querySelector(`.num[aria-label="Value of ${n}"]`)?.scrollIntoView({ block: 'nearest' }), 60); if (n) toast(`Slider ${n} added. Use ${n} in a formula, like ${n}*sin(x).`) }}><Icon n="sliders" s={18} /><span>Slider</span></button></div>
 }
-export function Sliders({ only }: { only?: string[] }) {
-  const P = useApp((s) => s.P), k = Object.keys(P).filter((n) => !only || only.includes(n)); if (!k.length) return null
-  return <div className="sliders panel" role="group" aria-label="Sliders">{k.map((n) => { const p = P[n], int = Number.isInteger(p.lo) && Number.isInteger(p.hi) && p.hi - p.lo >= 5 && /^[nkm]$/.test(n) && n !== 'm'; return <div className="row" key={n}><Slide label={n} v={p.v} lo={p.lo} hi={p.hi} step={int ? 1 : (p.hi - p.lo) / 400} onChange={(v) => setParam(n, { v: +v.toFixed(4), run: false })} /><button className={'mini ' + (p.run ? 'on' : '')} aria-pressed={!!p.run} aria-label={p.run ? `Stop moving ${n}` : `Move ${n} by itself`} title={p.run ? 'Stop' : 'Let it move by itself'} onClick={() => setParam(n, { run: !p.run })}><Icon n={p.run ? 'stop' : 'play'} s={16} fill /></button></div> })}</div>
+/** a number you can type into; it is taken when you press Enter or leave the box */
+function Num({ v, label, cls, set: put }: { v: number; label: string; cls: string; set: (v: number) => void }) {
+  const [t, setT] = useState<string | null>(null), done = () => { if (t !== null) { const n = Number(t.replace(/[−–]/g, '-').replace(',', '.')); if (t.trim() && isFinite(n) && Math.abs(n) <= 1e6) put(n); setT(null) } }
+  return <input className={'num ' + cls} inputMode="text" value={t ?? String(+v.toFixed(3))} aria-label={label} title={label} spellCheck={false} autoComplete="off" onFocus={(e) => { setT(String(+v.toFixed(3))); const el = e.target; requestAnimationFrame(() => el.select()) }} onChange={(e) => setT(e.target.value)} onBlur={done} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLElement).blur(); if (e.key === 'Escape') setT(null) }} />
+}
+/** `full` adds the parts for the studio: typed values, the range, and removing a constant */
+export function Sliders({ only, full }: { only?: string[]; full?: boolean }) {
+  useSync(); const P = useApp((s) => s.P), k = Object.keys(P).filter((n) => !only || only.includes(n)); if (!k.length) return null
+  const used = new Set(items.flatMap((i) => i.g.params))
+  return <div className={'sliders panel' + (full ? ' full' : '')} role="group" aria-label="Sliders">{k.map((n) => { const p = P[n], int = Number.isInteger(p.lo) && Number.isInteger(p.hi) && p.hi - p.lo >= 5 && /^[nkm]$/.test(n) && n !== 'm', step = int ? 1 : (p.hi - p.lo) / 400, move = (v: number) => setParam(n, { v: +v.toFixed(4), run: false })
+    return <div className="row" key={n}>
+      {full ? <><b className="let">{n}<i>=</i></b><Num cls="val" v={p.v} label={`Value of ${n}`} set={(v) => setParam(n, { v, lo: Math.min(p.lo, v), hi: Math.max(p.hi, v), run: false })} />
+        <Num cls="end" v={p.lo} label={`Smallest ${n}`} set={(lo) => { if (lo < p.hi) setParam(n, { lo, v: Math.max(lo, p.v), run: false }) }} /><input type="range" min={p.lo} max={p.hi} step={step} value={p.v} aria-label={n} style={{ '--p': `${((p.v - p.lo) / (p.hi - p.lo || 1)) * 100}%` } as React.CSSProperties} onChange={(e) => move(+e.target.value)} /><Num cls="end" v={p.hi} label={`Largest ${n}`} set={(hi) => { if (hi > p.lo) setParam(n, { hi, v: Math.min(hi, p.v), run: false }) }} /></>
+        : <Slide label={n} v={p.v} lo={p.lo} hi={p.hi} step={step} onChange={move} />}
+      <button className={'mini ' + (p.run ? 'on' : '')} aria-pressed={!!p.run} aria-label={p.run ? `Stop moving ${n}` : `Move ${n} by itself`} title={p.run ? 'Stop' : 'Let it move by itself'} onClick={() => setParam(n, p.run ? { run: false, v: +p.v.toFixed(3) } : { run: true })}><Icon n={p.run ? 'stop' : 'play'} s={16} fill /></button>
+      {full && !used.has(n) && <button className="mini" aria-label={`Remove slider ${n}`} title={`Remove ${n}. No graph uses it yet.`} onClick={() => { fx.tap(); removeSlider(n) }}><Icon n="x" s={16} /></button>}
+    </div> })}</div>
 }
 function Keypad() {
   const [g, setG] = useState(0)
@@ -88,7 +104,7 @@ export function surprise() { const h = useProg.getState().heard, L = PIECES.filt
 export function Dock() {
   const { sel, keypad, draw } = useApp(); useSync()
   return <div className="dock" data-in="b">
-    <Sliders />
+    <Sliders full />
     {keypad && <div className="panel pad"><Keypad /></div>}
     <div className="panel main">
       <div className="deck"><div className="chips"><SoundChips /></div><Lines /></div>

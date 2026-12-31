@@ -48,3 +48,13 @@ describe('analysis', () => {
   it('line', () => { const r = at('2x+1'); expect(r.spots.length).toBe(1); expect(r.period).toBe(0) })
 })
 void vars
+
+describe('letters that become sliders', () => {
+  it('makes r a slider in a circle, but keeps polar advice elsewhere', () => {
+    const g = read('x^2+y^2=r^2', {}); expect(g.error).toBeUndefined(); expect(g.params).toEqual(['r'])
+    const b = g.build(HOME, { r: 3 }), R = Array.from({ length: 200 }, (_, i) => b.at((i + 0.5) / 200)).filter((p) => isFinite(p[0])).map(([x, y]) => Math.hypot(x, y))
+    expect(R.length).toBeGreaterThan(150); R.forEach((v) => expect(v).toBeCloseTo(3, 1))
+    expect(read('r^2 = cos(2theta)', {}).error).toMatch(/polar/)
+  })
+  it('reads any number of letters', () => { expect(read('a*sin(b*x+c)+d*cos(k*x)+h*x+m+p+q', {}).params).toEqual(['a', 'b', 'c', 'd', 'h', 'k', 'm', 'p', 'q']) })
+})
